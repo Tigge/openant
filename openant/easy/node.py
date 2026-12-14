@@ -23,6 +23,7 @@
 
 import collections
 import threading
+import time
 import logging
 import queue
 from typing import Optional, List
@@ -96,10 +97,41 @@ class Node:
         _logger.info(f"removing channel #{channel.id}: {channel}")
         try:
             channel.close()
-            channel._unassign()
-            self.channels.remove(channel)
         except Exception as e:
-            _logger.error(f"Exception removing channel #{channel.id}: {e}")
+            # A channel that is closed already (closed by the application, or a slave
+            # whose search timed out) answers CHANNEL_IN_WRONG_STATE: that is not a
+            # reason to leave it assigned.
+            _logger.debug(f"Channel #{channel.id} not closed (closed already?): {e}")
+        else:
+            # The answer to Close comes at once; the channel is closed only at
+            # EVENT_CHANNEL_CLOSED, a moment later, and the stick refuses an unassign
+            # before that (CHANNEL_IN_WRONG_STATE).
+            if not self._wait_for_channel_event(
+                channel.id, Message.Code.EVENT_CHANNEL_CLOSED
+            ):
+                _logger.debug(f"Channel #{channel.id}: no EVENT_CHANNEL_CLOSED")
+        try:
+            channel._unassign()
+        except Exception as e:
+            _logger.error(f"Exception unassigning channel #{channel.id}: {e}")
+        if channel in self.channels:
+            self.channels.remove(channel)
+
+    def _wait_for_channel_event(self, channel_id: int, code: int, timeout: float = 1.0):
+        """Wait for a channel event with this code on this channel (wait_for_event
+        matches the code on any channel). True if it came within the timeout."""
+        end = time.monotonic() + timeout
+        with self._event_cond:
+            while True:
+                for item in list(self._events):
+                    cid, _, data = item
+                    if cid == channel_id and data and data[0] == code:
+                        self._events.remove(item)
+                        return True
+                left = end - time.monotonic()
+                if left <= 0:
+                    return False
+                self._event_cond.wait(min(left, 0.05))
 
     def remove_channel_id(self, channel_id: int):
         if self.channels is None:
