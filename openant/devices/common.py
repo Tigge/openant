@@ -195,7 +195,7 @@ class AntPlusDevice:
         if master and trans_type == 0:
             self.trans_type = 5
         else:
-            self.trans_type = 0
+            self.trans_type = trans_type
         self.name = name
         self.master = master
 
