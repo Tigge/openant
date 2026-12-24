@@ -136,9 +136,10 @@ class Node:
     def remove_channel_id(self, channel_id: int):
         if self.channels is None:
             return
-        for i in range(len(self.channels)):
-            if self.channels[i].id == channel_id:
-                self.remove_channel(self.channels[i])
+        # A copy: remove_channel takes the channel out of self.channels
+        for channel in list(self.channels):
+            if channel.id == channel_id:
+                self.remove_channel(channel)
 
     def request_message(self, messageId: int):
         _logger.debug("requesting message %#02x", messageId)

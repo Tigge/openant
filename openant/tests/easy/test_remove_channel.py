@@ -76,6 +76,26 @@ class RemoveChannelTests(unittest.TestCase):
         channel._unassign.assert_called_once()
         self.assertEqual(node.channels, [])
 
+    def test_remove_by_id_whatever_its_place_in_the_list(self):
+        for wanted in range(3):
+            channels = [MagicMock(id=i) for i in range(3)]
+            node = _node_with(channels[0])
+            node.channels = list(channels)
+            for channel in channels:
+                channel.close.side_effect = Exception("closed already")
+            node.remove_channel_id(wanted)
+            self.assertEqual(
+                [c.id for c in node.channels], [i for i in range(3) if i != wanted]
+            )
+            channels[wanted]._unassign.assert_called_once()
+
+    def test_remove_by_an_unknown_id_changes_nothing(self):
+        channel = MagicMock(id=0)
+        node = _node_with(channel)
+        node.remove_channel_id(5)
+        self.assertEqual(node.channels, [channel])
+        channel.close.assert_not_called()
+
 
 class TransTypeTests(unittest.TestCase):
     def _device(self, **kwargs):
